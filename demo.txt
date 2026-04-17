@@ -1,0 +1,54 @@
+LOADGUARD WORKFLOW DEMO
+========================
+
+This file explains the end-to-end lifecycle of a job in the LoadGuard system.
+
+1. SUBMISSION (The Gatekeeper)
+------------------------------
+A client sends a POST request to `/jobs`. 
+- The system checks if the `job_id` already exists in the database. If it does, it returns the existing job status (Idempotency).
+- The Token Bucket rate limiter checks if the client has remaining quota.
+- If quota exists, the job is enqueued.
+
+2. PERSISTENCE (The Safeguard)
+------------------------------
+The job is inserted into the `jobs` table in SQLite with status 'PENDING'.
+- We use 'WAL' mode (Write-Ahead Logging) so that workers can read the queue while the API is writing to it.
+- Once the database commits, the API returns `202 Accepted` to the client.
+
+3. BACKPRESSURE (The Governor)
+------------------------------
+While you submit jobs, the Backpressure Controller monitors the total number of pending jobs.
+- < 100 jobs: GREEN (Full speed)
+- > 100 jobs: YELLOW (50% throttling)
+- > 150 jobs: RED (90% throttling)
+- > 200 jobs: BLACK (Shedding load, returns 503 Service Unavailable)
+This prevents the system from being overwhelmed by a massive burst.
+
+4. EXECUTION (The Workers)
+------------------------------
+The Worker Pool contains a fixed number of threads (e.g., 5).
+- Each worker runs a loop: `CLAIM -> PROCESS -> COMPLETE`.
+- CLAIM: Uses an atomic SQL query:
+  `UPDATE jobs SET status='IN_PROGRESS' WHERE id = (SELECT id FROM jobs WHERE status='PENDING' LIMIT 1)`
+- This ensures that exactly one worker gets the job.
+- PROCESS: The worker executes the task (simulated by a sleep in this demo).
+- COMPLETE: Updates the status to 'DONE'.
+
+5. RECOVERY (The Watchdog)
+------------------------------
+If a worker crashes while processing a job (status 'IN_PROGRESS'), that job would normally stay stuck forever.
+- The Watchdog runs every 10 seconds.
+- It finds any job in 'IN_PROGRESS' for more than 30 seconds.
+- It increments the `retry_count` and resets it to 'PENDING'.
+- If a job fails more than 3 times, it is moved to 'DEAD' (Dead Letter Queue).
+
+6. MONITORING (The Dashboard)
+------------------------------
+All these internal states are exposed via the `/stats` endpoint and visualized in the real-time dashboard.
+- You can watch the "Queue Depth" rise and fall as load spikes arrive and workers chew through them.
+- The "Event Log" captures every state transition (Enqueue, Claim, Complete, Re-queue).
+
+---
+Try it out:
+Run `python scripts/load_gen.py` and watch the dashboard on http://localhost:8000

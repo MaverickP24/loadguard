@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOADGUARD — System Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Bebas+Neue&display=swap');
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --border: #1e1e1e;
+    --border-bright: #2a2a2a;
+    --text: #e8e8e8;
+    --muted: #555;
+    --green: #00ff87;
+    --yellow: #ffd60a;
+    --red: #ff3a3a;
+    --blue: #00b4ff;
+    --orange: #ff6b2b;
+    --white: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 4px;
+    color: var(--green);
+    text-shadow: 0 0 20px rgba(0,255,135,0.3);
+  }
+
+  .logo span { color: var(--muted); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--green);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .pulse {
+    width: 8px; height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse 1.5s ease-in-out infinite;
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  #clock {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+
+  /* ── BACKPRESSURE BANNER ── */
+  #bp-banner {
+    padding: 10px 24px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 14px;
+    letter-spacing: 3px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+
+  .bp-GREEN  { background: rgba(0,255,135,0.08); color: var(--green); border-bottom: 1px solid rgba(0,255,135,0.2); }
+  .bp-YELLOW { background: rgba(255,214,10,0.08); color: var(--yellow); border-bottom: 1px solid rgba(255,214,10,0.2); }
+  .bp-RED    { background: rgba(255,58,58,0.12); color: var(--red); border-bottom: 1px solid rgba(255,58,58,0.3); animation: flicker 1s ease infinite; }
+  .bp-BLACK  { background: rgba(255,58,58,0.2); color: var(--red); border-bottom: 1px solid var(--red); animation: flicker 0.5s ease infinite; }
+
+  @keyframes flicker {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.6; }
+  }
+
+  /* ── GRID ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── KPI CARDS ── */
+  .kpi {
+    background: var(--surface);
+    padding: 20px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .kpi::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+
+  .kpi.green::before { background: var(--green); box-shadow: 0 0 10px var(--green); }
+  .kpi.blue::before  { background: var(--blue);  box-shadow: 0 0 10px var(--blue); }
+  .kpi.yellow::before { background: var(--yellow); }
+  .kpi.red::before   { background: var(--red); }
+  .kpi.orange::before { background: var(--orange); }
+
+  .kpi-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .kpi-value {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 42px;
+    line-height: 1;
+    letter-spacing: 1px;
+  }
+
+  .kpi.green .kpi-value { color: var(--green); text-shadow: 0 0 20px rgba(0,255,135,0.3); }
+  .kpi.blue .kpi-value  { color: var(--blue); }
+  .kpi.yellow .kpi-value { color: var(--yellow); }
+  .kpi.red .kpi-value   { color: var(--red); }
+  .kpi.orange .kpi-value { color: var(--orange); }
+
+  .kpi-sub {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* ── CONTENT AREA ── */
+  .content {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    min-height: 0;
+  }
+
+  .panel {
+    background: var(--surface);
+    padding: 20px 24px;
+  }
+
+  .panel-title {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-bright);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* ── THROUGHPUT CHART ── */
+  #throughput-chart {
+    width: 100%;
+    height: 120px;
+  }
+
+  /* ── WORKER BARS ── */
+  .worker-row {
+    display: grid;
+    grid-template-columns: 90px 1fr 60px;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .worker-row:last-child { border-bottom: none; }
+
+  .worker-name { color: var(--muted); font-size: 11px; }
+
+  .worker-bar-track {
+    height: 6px;
+    background: var(--border-bright);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .worker-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+    background: var(--green);
+    box-shadow: 0 0 6px rgba(0,255,135,0.4);
+  }
+
+  .worker-bar-fill.busy { background: var(--orange); box-shadow: 0 0 6px rgba(255,107,43,0.4); }
+
+  .worker-status {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-align: right;
+  }
+
+  .status-IDLE { color: var(--muted); }
+  .status-BUSY { color: var(--orange); }
+
+  /* ── QUEUE DEPTH GAUGE ── */
+  .gauge-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0;
+  }
+
+  #queue-gauge {
+    width: 160px; height: 80px;
+  }
+
+  .gauge-value {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 36px;
+    color: var(--white);
+    margin-top: 4px;
+  }
+
+  .gauge-label {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  /* ── STATS TABLE ── */
+  .stats-table { width: 100%; }
+
+  .stats-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+  }
+
+  .stats-row:last-child { border-bottom: none; }
+  .stats-key { color: var(--muted); }
+  .stats-val { font-weight: 600; color: var(--text); }
+  .stats-val.green { color: var(--green); }
+  .stats-val.red   { color: var(--red); }
+  .stats-val.yellow { color: var(--yellow); }
+
+  /* ── LOG FEED ── */
+  #log-feed {
+    height: 160px;
+    overflow-y: auto;
+    font-size: 11px;
+    line-height: 1.8;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-bright) transparent;
+  }
+
+  .log-entry {
+    display: flex;
+    gap: 10px;
+    animation: fadeIn 0.2s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; } }
+
+  .log-time { color: var(--muted); min-width: 80px; }
+  .log-msg  { color: var(--text); }
+  .log-msg.success { color: var(--green); }
+  .log-msg.warning { color: var(--yellow); }
+  .log-msg.error   { color: var(--red); }
+  .log-msg.info    { color: var(--blue); }
+
+  /* ── BOTTOM ROW ── */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+
+  /* ── DLQ ── */
+  #dlq-list {
+    max-height: 120px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-bright) transparent;
+  }
+
+  .dlq-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+  }
+
+  .dlq-id { color: var(--muted); font-size: 10px; }
+  .dlq-err { color: var(--red); font-size: 10px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .empty-state { color: var(--muted); font-size: 11px; text-align: center; padding: 20px; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">LOAD<span>GUARD</span></div>
+  <div class="header-right">
+    <div class="live-badge"><div class="pulse"></div> LIVE</div>
+    <div id="clock">--:--:--</div>
+  </div>
+</header>
+
+<div id="bp-banner" class="bp-GREEN">● BACKPRESSURE: GREEN — SYSTEM NOMINAL</div>
+
+<div class="main-grid">
+  <div class="kpi green">
+    <div class="kpi-label">Jobs Processed</div>
+    <div class="kpi-value" id="kpi-processed">0</div>
+    <div class="kpi-sub">total completed</div>
+  </div>
+  <div class="kpi blue">
+    <div class="kpi-label">Throughput</div>
+    <div class="kpi-value" id="kpi-throughput">0</div>
+    <div class="kpi-sub">jobs / second</div>
+  </div>
+  <div class="kpi yellow">
+    <div class="kpi-label">Queue Depth</div>
+    <div class="kpi-value" id="kpi-queue">0</div>
+    <div class="kpi-sub">pending + in-progress</div>
+  </div>
+  <div class="kpi red">
+    <div class="kpi-label">Rejected (429)</div>
+    <div class="kpi-value" id="kpi-rejected">0</div>
+    <div class="kpi-sub">rate limited</div>
+  </div>
+</div>
+
+<div class="content">
+  <!-- LEFT: Chart + Workers -->
+  <div style="display:flex;flex-direction:column;gap:1px;background:var(--border)">
+    <div class="panel">
+      <div class="panel-title">
+        <span>THROUGHPUT OVER TIME</span>
+        <span id="chart-rate" style="color:var(--blue)">0 rps</span>
+      </div>
+      <canvas id="throughput-chart"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>WORKER POOL</span>
+        <span id="worker-summary" style="color:var(--muted)">0/5 active</span>
+      </div>
+      <div id="worker-rows"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Stats + DLQ -->
+  <div style="display:flex;flex-direction:column;gap:1px;background:var(--border)">
+    <div class="panel">
+      <div class="panel-title">SYSTEM STATS</div>
+      <div class="stats-table" id="stats-table"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>DEAD LETTER QUEUE</span>
+        <span id="dlq-count" style="color:var(--red)">0 jobs</span>
+      </div>
+      <div id="dlq-list"><div class="empty-state">No dead letters ✓</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">EVENT LOG</div>
+      <div id="log-feed"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────────────────────
+const POLL_INTERVAL = 1000;
+const CHART_POINTS = 60;
+const chartData = new Array(CHART_POINTS).fill(0);
+
+// ── CLOCK ───────────────────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toTimeString().slice(0,8);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── LOG FEED ─────────────────────────────────────────────────────────────────
+let prevStats = null;
+const logFeed = document.getElementById('log-feed');
+function addLog(msg, type = 'info') {
+  const now = new Date().toTimeString().slice(0,8);
+  const el = document.createElement('div');
+  el.className = 'log-entry';
+  el.innerHTML = `<span class="log-time">${now}</span><span class="log-msg ${type}">${msg}</span>`;
+  logFeed.prepend(el);
+  while (logFeed.children.length > 50) logFeed.removeChild(logFeed.lastChild);
+}
+
+// ── CHART ────────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('throughput-chart');
+const ctx = canvas.getContext('2d');
+
+function drawChart() {
+  const dpr = window.devicePixelRatio || 1;
+  // Use clientWidth/Height which respect the CSS box (including padding constraints)
+  const W = canvas.clientWidth || 400;
+  const H = 120; // Fixed visual height
+
+  // Set internal resolution
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.scale(dpr, dpr);
+  }
+  const max = Math.max(...chartData, 1);
+  const step = W / (CHART_POINTS - 1);
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid lines
+  ctx.strokeStyle = '#1e1e1e';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = H - (i / 4) * (H - 16) - 8;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+
+  // Gradient fill
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(0,180,255,0.3)');
+  grad.addColorStop(1, 'rgba(0,180,255,0)');
+
+  ctx.beginPath();
+  chartData.forEach((v, i) => {
+    const x = i * step;
+    const y = H - (v / max) * (H - 16) - 8;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo((CHART_POINTS - 1) * step, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.strokeStyle = '#00b4ff';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#00b4ff';
+  ctx.shadowBlur = 6;
+  chartData.forEach((v, i) => {
+    const x = i * step;
+    const y = H - (v / max) * (H - 16) - 8;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+}
+
+// ── WORKER ROWS ─────────────────────────────────────────────────────────────
+function renderWorkers(workers) {
+  const container = document.getElementById('worker-rows');
+  container.innerHTML = workers.map(w => `
+    <div class="worker-row">
+      <span class="worker-name">${w.id}</span>
+      <div class="worker-bar-track">
+        <div class="worker-bar-fill ${w.status === 'BUSY' ? 'busy' : ''}"
+             style="width:${w.status === 'BUSY' ? '100' : '0'}%"></div>
+      </div>
+      <span class="worker-status status-${w.status}">${w.status}</span>
+    </div>
+  `).join('');
+}
+
+// ── STATS TABLE ─────────────────────────────────────────────────────────────
+function renderStats(data) {
+  const bp = data.backpressure;
+  const q  = data.queue;
+  const w  = data.workers;
+  const i  = data.intake;
+
+  const rows = [
+    ['Acceptance Rate', i.acceptance_rate, 'green'],
+    ['Intake RPS',      i.intake_throughput_per_sec + ' rps', ''],
+    ['PENDING',         q.PENDING  || 0, ''],
+    ['IN_PROGRESS',     q.IN_PROGRESS || 0, ''],
+    ['DONE',            q.DONE     || 0, 'green'],
+    ['DEAD (DLQ)',      q.DEAD     || 0, q.DEAD ? 'red' : ''],
+    ['BP Level',        bp.level,  bp.level === 'GREEN' ? 'green' : bp.level === 'BLACK' ? 'red' : 'yellow'],
+    ['Queue Fill',      bp.queue_utilization, ''],
+    ['Workers Active',  `${w.active_workers}/${w.total_workers}`, ''],
+  ];
+
+  document.getElementById('stats-table').innerHTML = rows.map(([k, v, cls]) => `
+    <div class="stats-row">
+      <span class="stats-key">${k}</span>
+      <span class="stats-val ${cls}">${v}</span>
+    </div>
+  `).join('');
+}
+
+// ── BACKPRESSURE BANNER ──────────────────────────────────────────────────────
+const BP_MSGS = {
+  GREEN:  '● BACKPRESSURE: GREEN — SYSTEM NOMINAL',
+  YELLOW: '▲ BACKPRESSURE: YELLOW — RATE REDUCED 50%',
+  RED:    '■ BACKPRESSURE: RED — RATE REDUCED 90% — HIGH LOAD',
+  BLACK:  '✖ BACKPRESSURE: BLACK — QUEUE FULL — SHEDDING ALL LOAD',
+};
+let lastBPLevel = 'GREEN';
+function updateBanner(level) {
+  const el = document.getElementById('bp-banner');
+  el.className = `bp-${level}`;
+  el.textContent = BP_MSGS[level] || level;
+  if (level !== lastBPLevel) {
+    addLog(`Backpressure level changed: ${lastBPLevel} → ${level}`,
+      level === 'GREEN' ? 'success' : level === 'BLACK' ? 'error' : 'warning');
+    lastBPLevel = level;
+  }
+}
+
+// ── DLQ ─────────────────────────────────────────────────────────────────────
+async function updateDLQ() {
+  try {
+    const res = await fetch('/dead-letters');
+    const data = await res.json();
+    document.getElementById('dlq-count').textContent = `${data.count} jobs`;
+    const list = document.getElementById('dlq-list');
+    if (data.count === 0) {
+      list.innerHTML = '<div class="empty-state">No dead letters ✓</div>';
+    } else {
+      list.innerHTML = data.jobs.slice(0, 10).map(j => `
+        <div class="dlq-row">
+          <span class="dlq-id">${j.job_id.slice(0,16)}…</span>
+          <span class="dlq-err">${j.error || 'unknown error'}</span>
+        </div>
+      `).join('');
+    }
+  } catch(e) {}
+}
+
+// ── MAIN POLL ────────────────────────────────────────────────────────────────
+let prevProcessed = 0;
+let prevRejected = 0;
+
+async function poll() {
+  try {
+    const res = await fetch('/stats');
+    const data = await res.json();
+
+    const processed = data.workers.total_processed;
+    const rejected = data.intake.total_rejected;
+    const throughput = data.workers.throughput_per_sec;
+    const qDepth = data.backpressure.queue_depth;
+    const level = data.backpressure.level;
+
+    // Update KPIs
+    document.getElementById('kpi-processed').textContent  = processed.toLocaleString();
+    document.getElementById('kpi-throughput').textContent = throughput.toFixed(1);
+    document.getElementById('kpi-queue').textContent      = qDepth.toLocaleString();
+    document.getElementById('kpi-rejected').textContent   = rejected.toLocaleString();
+
+    // Chart
+    chartData.shift();
+    chartData.push(throughput);
+    drawChart();
+    document.getElementById('chart-rate').textContent = throughput.toFixed(1) + ' rps';
+
+    // Workers
+    renderWorkers(data.workers.workers);
+    document.getElementById('worker-summary').textContent =
+      `${data.workers.active_workers}/${data.workers.total_workers} active`;
+
+    // Stats table
+    renderStats(data);
+
+    // Banner
+    updateBanner(level);
+
+    // Log interesting events
+    const newProcessed = processed - prevProcessed;
+    const newRejected  = rejected  - prevRejected;
+    if (newProcessed > 10) addLog(`Processed ${newProcessed} jobs (+${throughput.toFixed(1)}/s)`, 'success');
+    if (newRejected  > 5)  addLog(`${newRejected} requests rate-limited (${level})`, 'warning');
+    if (qDepth > 100) addLog(`Queue depth: ${qDepth} jobs pending`, 'warning');
+
+    prevProcessed = processed;
+    prevRejected  = rejected;
+
+  } catch(err) {
+    addLog('Connection lost — retrying...', 'error');
+  }
+}
+
+// DLQ polls less frequently
+setInterval(updateDLQ, 5000);
+updateDLQ();
+
+// Main stats poll
+setInterval(poll, POLL_INTERVAL);
+poll();
+
+// Initial log
+addLog('LoadGuard dashboard connected', 'success');
+addLog('Monitoring queue, workers, backpressure', 'info');
+
+window.addEventListener('resize', drawChart);
+drawChart();
+</script>
+</body>
+</html>
